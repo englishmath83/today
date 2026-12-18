@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>TRIAGE — 오늘의 우선순위 분류기</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & Noto Sans KR -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
+            background-color: #F4F7F5;
+            color: #1E293B;
+            -webkit-font-smoothing: antialiased;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.22s ease-out forwards;
+        }
+        @keyframes pawPop {
+            0% { transform: scale(0.6) rotate(-8deg); opacity: 0; }
+            65% { transform: scale(1.15) rotate(4deg); opacity: 1; }
+            100% { transform: scale(1) rotate(0deg); opacity: 1; }
+        }
+        .animate-paw {
+            animation: pawPop 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+        }
+        @keyframes pulseSoft {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.4; }
+        }
+        .animate-pulse-soft {
+            animation: pulseSoft 2s ease-in-out infinite;
+        }
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #CBD5E1;
+            border-radius: 9999px;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+    <!-- 상단 헤더 -->
+    <header class="w-full bg-white/85 backdrop-blur-md border-b border-emerald-900/10 sticky top-0 z-30">
+        <div class="max-w-5xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm shadow-emerald-600/20 relative">
+                    <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+                        <path d="M12 5v14M5 12h14"/>
+                    </svg>
+                    <span class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-300 ring-2 ring-white"></span>
+                </div>
+                <div>
+                    <h1 class="text-base sm:text-lg font-bold tracking-tight text-slate-900 leading-none">TRIAGE</h1>
+                    <p class="text-[11px] text-slate-500 mt-0.5 font-medium">오늘의 우선순위 분류기</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-2">
+                <button id="toggleFocusBtn" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-900 text-white hover:bg-slate-800 active:scale-[0.98] transition-all shadow-sm flex items-center gap-1.5">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/>
+                    </svg>
+                    <span id="toggleFocusText">집중 모드</span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 메인 컨텐츠 -->
+    <main class="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8">
+
+        <!-- 토스트 알림 -->
+        <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 pointer-events-none opacity-0 transition-all duration-300 translate-y-2">
+            <div class="bg-slate-900/95 text-white px-4 py-2.5 rounded-2xl shadow-lg text-xs sm:text-sm font-medium flex items-center gap-2 whitespace-nowrap">
+                <span id="toastIcon"></span>
+                <span id="toastMsg"></span>
+            </div>
+        </div>
+
+        <!-- [뷰 1] 집중 모드 -->
+        <section id="focusView" class="hidden animate-fade-in">
+            <div class="max-w-xl mx-auto mt-4 sm:mt-8">
+                <div class="text-center mb-5">
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/80">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse-soft"></span>
+                        NOW TREATING · 지금 집중할 단 하나
+                    </span>
+                </div>
+
+                <div class="bg-white rounded-3xl p-7 sm:p-10 shadow-sm border border-slate-200/80 text-center">
+                    <div id="focusBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-[11px] font-bold uppercase tracking-wider mb-5"></div>
+                    <h2 id="focusTitle" class="text-2xl sm:text-3xl font-bold text-slate-800 leading-snug break-keep mb-3"></h2>
+                    <p id="focusSubtext" class="text-sm text-slate-500 mb-7"></p>
+
+                    <!-- 타이머 -->
+                    <div class="inline-flex items-center gap-3 bg-slate-50 border border-slate-200/80 rounded-2xl px-4 py-2.5 mb-8">
+                        <span id="timerDisplay" class="font-mono text-xl font-bold text-slate-700 tracking-wider">25:00</span>
+                        <button id="timerToggleBtn" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-white border border-slate-200 text-slate-700 hover:bg-slate-100 transition">시작</button>
+                        <button id="timerResetBtn" class="p-1.5 text-slate-400 hover:text-slate-700 transition" title="초기화">
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
+                        </button>
+                    </div>
+
+                    <div class="flex flex-col sm:flex-row items-center justify-center gap-3">
+                        <button id="focusCompleteBtn" class="w-full sm:w-auto px-7 py-3.5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-sm shadow-sm transition flex items-center justify-center gap-2">
+                            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                            <span>처치 완료</span>
+                        </button>
+                        <button id="focusSkipBtn" class="w-full sm:w-auto px-5 py-3.5 rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-600 font-semibold text-sm transition">
+                            다음 순서로 미루기
+                        </button>
+                    </div>
+                </div>
+
+                <p id="focusRemaining" class="text-center text-xs text-slate-400 mt-5 font-medium"></p>
+            </div>
+        </section>
+
+        <!-- [뷰 2] 트리아지 보드 -->
+        <section id="boardView" class="space-y-6 animate-fade-in">
+
+            <!-- 빠른 접수 + 진행률 -->
+            <div class="bg-white rounded-3xl p-5 sm:p-6 shadow-sm border border-slate-200/80">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                    <div>
+                        <h2 class="text-sm font-bold text-slate-800">빠른 접수 (Intake)</h2>
+                        <p class="text-xs text-slate-500 mt-0.5">할 일을 적고 위급도를 골라 분류해 보세요.</p>
+                    </div>
+                    <div class="flex items-center gap-2.5 self-start sm:self-auto">
+                        <div class="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200/70 px-3 py-1.5 rounded-full">
+                            <svg class="w-3.5 h-3.5 fill-emerald-600" viewBox="0 0 24 24">
+                                <circle cx="7.5" cy="9.5" r="1.8"/><circle cx="11.2" cy="6.5" r="1.8"/><circle cx="15.2" cy="7.2" r="1.8"/><circle cx="17.8" cy="10.8" r="1.7"/>
+                                <path d="M12.2 12c-2.6 0-4.7 2.1-4.7 4.4 0 1.6 1.2 2.6 2.6 2.6.9 0 1.5-.3 2.1-.3s1.2.3 2.1.3c1.4 0 2.6-1 2.6-2.6 0-2.3-2.1-4.4-4.7-4.4z"/>
+                            </svg>
+                            <span>완료 <strong id="doneCount">0</strong> / <span id="totalCount">0</span></span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 진행률 바 -->
+                <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mb-4">
+                    <div id="progressBar" class="h-full bg-emerald-500 rounded-full transition-all duration-300" style="width: 0%;"></div>
+                </div>
+
+                <form id="addTaskForm" class="flex flex-col sm:flex-row gap-2.5">
+                    <input
+                        id="taskInput"
+                        type="text"
+                        placeholder="예: 수행평가 자료 조사, 영단어 30개 복습..."
+                        class="flex-1 px-4 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-sm text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 transition"
+                        required
+                    />
+                    <div class="flex items-center gap-2">
+                        <select id="prioritySelect" class="px-3.5 py-3 rounded-2xl bg-slate-50 border border-slate-200 text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/30 focus:border-emerald-500 transition cursor-pointer">
+                            <option value="urgent">🔴 긴급 (지금)</option>
+                            <option value="observe">🟡 관찰 (오늘)</option>
+                            <option value="stable">🟢 대기 (여유)</option>
+                        </select>
+                        <button type="submit" class="px-5 py-3 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.98] text-white text-sm font-semibold shadow-sm transition whitespace-nowrap">
+                            접수
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- 3단 트리아지 컬럼 -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+
+                <!-- 1. 긴급 (Urgent) -->
+                <div class="bg-white rounded-3xl p-4 sm:p-5 border border-rose-200/80 shadow-sm flex flex-col">
+                    <div class="flex items-center justify-between mb-2.5 pb-3 border-b border-slate-100">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+                            <h3 class="text-sm font-bold text-slate-800">긴급 · Urgent</h3>
+                        </div>
+                        <span id="count-urgent" class="text-xs font-bold text-rose-600 bg-rose-50 px-2.5 py-0.5 rounded-lg">0</span>
+                    </div>
+                    <p class="text-[11px] text-slate-400 mb-3">미루면 곤란해지는 가장 급한 일</p>
+                    <ul id="list-urgent" class="space-y-2.5 flex-1 min-h-[140px]"></ul>
+                </div>
+
+                <!-- 2. 관찰 (Observe) -->
+                <div class="bg-white rounded-3xl p-4 sm:p-5 border border-amber-200/80 shadow-sm flex flex-col">
+                    <div class="flex items-center justify-between mb-2.5 pb-3 border-b border-slate-100">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+                            <h3 class="text-sm font-bold text-slate-800">관찰 · Observe</h3>
+                        </div>
+                        <span id="count-observe" class="text-xs font-bold text-amber-700 bg-amber-50 px-2.5 py-0.5 rounded-lg">0</span>
+                    </div>
+                    <p class="text-[11px] text-slate-400 mb-3">오늘 안에 처리하면 좋은 일</p>
+                    <ul id="list-observe" class="space-y-2.5 flex-1 min-h-[140px]"></ul>
+                </div>
+
+                <!-- 3. 대기 (Stable) -->
+                <div class="bg-white rounded-3xl p-4 sm:p-5 border border-emerald-200/80 shadow-sm flex flex-col">
+                    <div class="flex items-center justify-between mb-2.5 pb-3 border-b border-slate-100">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+                            <h3 class="text-sm font-bold text-slate-800">대기 · Stable</h3>
+                        </div>
+                        <span id="count-stable" class="text-xs font-bold text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-lg">0</span>
+                    </div>
+                    <p class="text-[11px] text-slate-400 mb-3">내일이나 여유 있을 때 해도 되는 일</p>
+                    <ul id="list-stable" class="space-y-2.5 flex-1 min-h-[140px]"></ul>
+                </div>
+            </div>
+
+            <!-- 완료된 항목 -->
+            <div class="bg-white/80 rounded-3xl p-4 sm:p-5 border border-slate-200/70">
+                <div class="flex items-center justify-between">
+                    <button id="toggleDoneListBtn" class="flex items-center gap-2 text-xs sm:text-sm font-semibold text-slate-600 hover:text-slate-900 transition">
+                        <svg id="doneChevron" class="w-4 h-4 transition-transform" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+                        <span>완료된 차트 기록 (<span id="doneListCount">0</span>)</span>
+                    </button>
+                    <button id="clearDoneBtn" class="text-[11px] font-medium text-slate-400 hover:text-rose-500 transition">
+                        기록 비우기
+                    </button>
+                </div>
+                <ul id="list-done" class="hidden mt-3 space-y-2"></ul>
+            </div>
+        </section>
+    </main>
+
+    <footer class="max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 text-center text-[11px] text-slate-400">
+        작은 일부터 차분하게 · 현재 세션 동안 유지됩니다
+    </footer>
+
+    <script>
+        // 초기 예시 데이터 (인메모리 상태 관리)
+        let tasks = [
+            { id: '1', title: '가장 급한 연락·메시지 1개 답장하기', priority: 'urgent', done: false, createdAt: Date.now() - 3000 },
+            { id: '2', title: '오늘 공부/업무 핵심 목표 정리', priority: 'observe', done: false, createdAt: Date.now() - 2000 },
+            { id: '3', title: '책상 위 정리 및 물 한 잔 마시기', priority: 'stable', done: false, createdAt: Date.now() - 1000 }
+        ];
+
+        let isFocusMode = false;
+        let showDoneList = false;
+
+        let timerSeconds = 25 * 60;
+        let timerInterval = null;
+        let isTimerRunning = false;
+
+        function showToast(msg, icon = '✓') {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastMsg').textContent = msg;
+            document.getElementById('toastIcon').textContent = icon;
+            toast.classList.remove('opacity-0', 'translate-y-2');
+            toast.classList.add('opacity-100', 'translate-y-0');
+            clearTimeout(window._toastTimer);
+            window._toastTimer = setTimeout(() => {
+                toast.classList.remove('opacity-100', 'translate-y-0');
+                toast.classList.add('opacity-0', 'translate-y-2');
+            }, 2200);
+        }
+
+        const priorityMeta = {
+            urgent: { label: '긴급 · URGENT', dot: 'bg-rose-500', badge: 'bg-rose-50 text-rose-600 border border-rose-200/80', rank: 1 },
+            observe: { label: '관찰 · OBSERVE', dot: 'bg-amber-400', badge: 'bg-amber-50 text-amber-700 border border-amber-200/80', rank: 2 },
+            stable: { label: '대기 · STABLE', dot: 'bg-emerald-500', badge: 'bg-emerald-50 text-emerald-700 border border-emerald-200/80', rank: 3 }
+        };
+
+        function escapeHtml(str) {
+            return str.replace(/[&<>"']/g, m => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[m]));
+        }
+
+        function render() {
+            const lists = {
+                urgent: document.getElementById('list-urgent'),
+                observe: document.getElementById('list-observe'),
+                stable: document.getElementById('list-stable'),
+                done: document.getElementById('list-done')
+            };
+
+            Object.values(lists).forEach(el => el.innerHTML = '');
+
+            const activeTasks = tasks.filter(t => !t.done);
+            const doneTasks = tasks.filter(t => t.done);
+            const total = tasks.length;
+            const percent = total === 0 ? 0 : Math.round((doneTasks.length / total) * 100);
+
+            document.getElementById('doneCount').textContent = doneTasks.length;
+            document.getElementById('totalCount').textContent = total;
+            document.getElementById('doneListCount').textContent = doneTasks.length;
+            document.getElementById('progressBar').style.width = `${percent}%`;
+
+            const counts = { urgent: 0, observe: 0, stable: 0 };
+
+            activeTasks.forEach(task => {
+                counts[task.priority]++;
+                lists[task.priority].appendChild(createTaskElement(task));
+            });
+
+            ['urgent', 'observe', 'stable'].forEach(p => {
+                document.getElementById(`count-${p}`).textContent = counts[p];
+                if (counts[p] === 0) {
+                    const empty = document.createElement('li');
+                    empty.className = 'text-xs text-slate-300 text-center py-9 border border-dashed border-slate-200 rounded-2xl';
+                    empty.textContent = '비어 있음';
+                    lists[p].appendChild(empty);
+                }
+            });
+
+            doneTasks.forEach(task => {
+                const li = document.createElement('li');
+                li.className = 'flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-2xl bg-slate-50 text-xs sm:text-sm text-slate-400';
+                li.innerHTML = `
+                    <div class="flex items-center gap-2 min-w-0">
+                        <svg class="w-3.5 h-3.5 fill-emerald-500 shrink-0 animate-paw" viewBox="0 0 24 24">
+                            <circle cx="7.5" cy="9.5" r="1.8"/><circle cx="11.2" cy="6.5" r="1.8"/><circle cx="15.2" cy="7.2" r="1.8"/><circle cx="17.8" cy="10.8" r="1.7"/>
+                            <path d="M12.2 12c-2.6 0-4.7 2.1-4.7 4.4 0 1.6 1.2 2.6 2.6 2.6.9 0 1.5-.3 2.1-.3s1.2.3 2.1.3c1.4 0 2.6-1 2.6-2.6 0-2.3-2.1-4.4-4.7-4.4z"/>
+                        </svg>
+                        <span class="line-through truncate">${escapeHtml(task.title)}</span>
+                    </div>
+                    <button data-restore="${task.id}" class="text-[11px] font-semibold text-slate-400 hover:text-emerald-600 shrink-0 transition">복구</button>
+                `;
+                lists.done.appendChild(li);
+            });
+
+            renderFocusMode();
+        }
+
+        function createTaskElement(task) {
+            const li = document.createElement('li');
+            li.className = 'group bg-slate-50/80 hover:bg-white border border-slate-200/70 hover:border-slate-300/80 hover:shadow-sm rounded-2xl p-3.5 transition-all flex flex-col gap-2.5';
+
+            const nextPriority = task.priority === 'urgent' ? 'observe' : (task.priority === 'observe' ? 'stable' : 'urgent');
+            const moveTitle = task.priority === 'urgent' ? '관찰로 이동' : (task.priority === 'observe' ? '대기로 이동' : '긴급으로 올리기');
+
+            li.innerHTML = `
+                <div class="flex items-start gap-2.5">
+                    <button data-complete="${task.id}" class="mt-0.5 w-5 h-5 rounded-full border-2 border-slate-300 hover:border-emerald-500 hover:bg-emerald-50 flex items-center justify-center shrink-0 transition" title="완료">
+                        <svg class="w-3 h-3 text-transparent group-hover:text-emerald-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>
+                    </button>
+                    <span class="text-xs sm:text-sm font-medium text-slate-700 leading-snug break-all flex-1">${escapeHtml(task.title)}</span>
+                </div>
+                <div class="flex items-center justify-end gap-1.5 pt-2 border-t border-slate-200/60">
+                    <button data-move="${task.id}" data-target="${nextPriority}" class="px-2.5 py-1 rounded-lg text-[10px] font-semibold text-slate-500 bg-white border border-slate-200/80 hover:text-slate-800 hover:border-slate-300 transition">
+                        ${moveTitle}
+                    </button>
+                    <button data-delete="${task.id}" class="p-1 text-slate-300 hover:text-rose-500 transition" title="삭제">
+                        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                    </button>
+                </div>
+            `;
+            return li;
+        }
+
+        function getSortedActiveTasks() {
+            return tasks
+                .filter(t => !t.done)
+                .sort((a, b) => priorityMeta[a.priority].rank - priorityMeta[b.priority].rank || a.createdAt - b.createdAt);
+        }
+
+        function renderFocusMode() {
+            const active = getSortedActiveTasks();
+            const badge = document.getElementById('focusBadge');
+            const title = document.getElementById('focusTitle');
+            const subtext = document.getElementById('focusSubtext');
+            const remaining = document.getElementById('focusRemaining');
+            const completeBtn = document.getElementById('focusCompleteBtn');
+            const skipBtn = document.getElementById('focusSkipBtn');
+
+            if (active.length === 0) {
+                badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-[11px] font-bold uppercase tracking-wider mb-5 bg-emerald-50 text-emerald-700 border border-emerald-200/80';
+                badge.textContent = 'ALL CLEAR · 안정 상태';
+                title.textContent = '오늘 급한 일을 모두 마쳤어요';
+                subtext.textContent = '잠시 눈을 쉬거나 물 한 잔 마시고 오셔도 좋습니다.';
+                remaining.textContent = '남은 항목 0건';
+                completeBtn.classList.add('hidden');
+                skipBtn.classList.add('hidden');
+                return;
+            }
+
+            const current = active[0];
+            const meta = priorityMeta[current.priority];
+            badge.className = `inline-flex items-center gap-1.5 px-3 py-1 rounded-lg text-[11px] font-bold uppercase tracking-wider mb-5 ${meta.badge}`;
+            badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${meta.dot}"></span>${meta.label}`;
+            title.textContent = current.title;
+            subtext.textContent = '다른 목록은 잠시 잊고, 이 하나에만 집중해 보세요.';
+            remaining.textContent = `이 항목 외에 ${active.length - 1}건이 대기 중입니다.`;
+            completeBtn.classList.remove('hidden');
+            skipBtn.classList.remove('hidden');
+            completeBtn.dataset.currentId = current.id;
+            skipBtn.dataset.currentId = current.id;
+        }
+
+        document.getElementById('addTaskForm').addEventListener('submit', e => {
+            e.preventDefault();
+            const input = document.getElementById('taskInput');
+            const select = document.getElementById('prioritySelect');
+            const title = input.value.trim();
+            if (!title) return;
+
+            tasks.push({
+                id: String(Date.now()),
+                title,
+                priority: select.value,
+                done: false,
+                createdAt: Date.now()
+            });
+            render();
+            input.value = '';
+            showToast('새 항목이 접수되었습니다.', '📋');
+        });
+
+        document.getElementById('boardView').addEventListener('click', e => {
+            const completeBtn = e.target.closest('[data-complete]');
+            const moveBtn = e.target.closest('[data-move]');
+            const deleteBtn = e.target.closest('[data-delete]');
+            const restoreBtn = e.target.closest('[data-restore]');
+
+            if (completeBtn) {
+                const id = completeBtn.dataset.complete;
+                const task = tasks.find(t => t.id === id);
+                if (task) {
+                    task.done = true;
+                    render();
+                    showToast('처치 완료! 수고하셨어요.', '🐾');
+                }
+            } else if (moveBtn) {
+                const id = moveBtn.dataset.move;
+                const target = moveBtn.dataset.target;
+                const task = tasks.find(t => t.id === id);
+                if (task) {
+                    task.priority = target;
+                    render();
+                }
+            } else if (deleteBtn) {
+                const id = deleteBtn.dataset.delete;
+                tasks = tasks.filter(t => t.id !== id);
+                render();
+                showToast('항목이 삭제되었습니다.', '🗑️');
+            } else if (restoreBtn) {
+                const id = restoreBtn.dataset.restore;
+                const task = tasks.find(t => t.id === id);
+                if (task) {
+                    task.done = false;
+                    render();
+                    showToast('목록으로 복구되었습니다.', '↩️');
+                }
+            }
+        });
+
+        document.getElementById('toggleFocusBtn').addEventListener('click', () => {
+            isFocusMode = !isFocusMode;
+            const focusView = document.getElementById('focusView');
+            const boardView = document.getElementById('boardView');
+            const btnText = document.getElementById('toggleFocusText');
+
+            if (isFocusMode) {
+                boardView.classList.add('hidden');
+                focusView.classList.remove('hidden');
+                btnText.textContent = '보드 보기';
+            } else {
+                focusView.classList.add('hidden');
+                boardView.classList.remove('hidden');
+                btnText.textContent = '집중 모드';
+            }
+            renderFocusMode();
+        });
+
+        document.getElementById('focusCompleteBtn').addEventListener('click', e => {
+            const id = e.currentTarget.dataset.currentId;
+            const task = tasks.find(t => t.id === id);
+            if (task) {
+                task.done = true;
+                render();
+                showToast('처치 완료! 다음 순서로 넘어갑니다.', '🐾');
+            }
+        });
+
+        document.getElementById('focusSkipBtn').addEventListener('click', e => {
+            const id = e.currentTarget.dataset.currentId;
+            const task = tasks.find(t => t.id === id);
+            if (task) {
+                task.createdAt = Date.now();
+                render();
+                showToast('잠시 뒤 순서로 미뤘습니다.', '⏭️');
+            }
+        });
+
+        document.getElementById('toggleDoneListBtn').addEventListener('click', () => {
+            showDoneList = !showDoneList;
+            const list = document.getElementById('list-done');
+            const chevron = document.getElementById('doneChevron');
+            list.classList.toggle('hidden', !showDoneList);
+            chevron.classList.toggle('rotate-180', showDoneList);
+        });
+
+        document.getElementById('clearDoneBtn').addEventListener('click', () => {
+            tasks = tasks.filter(t => !t.done);
+            render();
+            showToast('완료 기록을 비웠습니다.', '✨');
+        });
+
+        function updateTimerDisplay() {
+            const m = String(Math.floor(timerSeconds / 60)).padStart(2, '0');
+            const s = String(timerSeconds % 60).padStart(2, '0');
+            document.getElementById('timerDisplay').textContent = `${m}:${s}`;
+        }
+
+        document.getElementById('timerToggleBtn').addEventListener('click', () => {
+            const btn = document.getElementById('timerToggleBtn');
+            if (isTimerRunning) {
+                clearInterval(timerInterval);
+                isTimerRunning = false;
+                btn.textContent = '시작';
+            } else {
+                isTimerRunning = true;
+                btn.textContent = '일시정지';
+                timerInterval = setInterval(() => {
+                    if (timerSeconds > 0) {
+                        timerSeconds--;
+                        updateTimerDisplay();
+                    } else {
+                        clearInterval(timerInterval);
+                        isTimerRunning = false;
+                        btn.textContent = '시작';
+                        showToast('25분 집중 완료! 잠깐 쉬어가세요.', '⏰');
+                    }
+                }, 1000);
+            }
+        });
+
+        document.getElementById('timerResetBtn').addEventListener('click', () => {
+            clearInterval(timerInterval);
+            isTimerRunning = false;
+            timerSeconds = 25 * 60;
+            updateTimerDisplay();
+            document.getElementById('timerToggleBtn').textContent = '시작';
+        });
+
+        window.onload = function () {
+            render();
+        };
+    </script>
+</body>
+</html>
